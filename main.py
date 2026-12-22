@@ -1,75 +1,77 @@
-"""Publish the forgetting entry line after checking the bounty gate.
+"""Publish the forgetting-to-reply excuse after checking the gate.
 
-The line lives in entry.txt beside this file so it can be read without
-opening the code. This runner refuses anything that is not one clean
-line within the 200-character gate, copies the accepted line into
-the output folder, and reads the copy back before reporting.
+The excuse itself lives in entry.txt next to this file, so a human can
+read the joke without opening any code. The bounty wants one sentence
+that could sit in a message thread, at most 200 characters. This
+runner enforces that shape, insists the apology is actually in there,
+then copies the line to the output folder and reads it back byte for
+byte before it claims success.
 """
 
 import os
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-SOURCE_FILE = HERE / "entry.txt"
-OUTPUT_FOLDER = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-OUTPUT_FILE = OUTPUT_FOLDER / "entry.txt"
-CHARACTER_LIMIT = 200
-REQUIRED = ('brain', 'sent')
+ROOT = Path(__file__).resolve().parent
+ENTRY = ROOT / "entry.txt"
+OUT_DIR = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+OUT_FILE = OUT_DIR / "entry.txt"
+MAX_CHARS = 200
+MAX_WORDS = 32
 
 
-def load_line():
-    raw = SOURCE_FILE.read_bytes()
+def read_entry():
+    raw = ENTRY.read_bytes()
     if raw.startswith(b"\xef\xbb\xbf"):
         raise SystemExit("entry.txt starts with a byte order mark")
     if raw.endswith((b"\n", b"\r")):
-        raise SystemExit("entry.txt ends with a newline")
+        raise SystemExit("entry.txt must not end with a newline")
     if b"\t" in raw:
-        raise SystemExit("entry.txt contains a tab character")
+        raise SystemExit("entry.txt contains a tab")
     return raw.decode("utf-8")
 
 
-def gate_problems(line):
-    found = []
+def problems_with(line):
+    issues = []
     if "\n" in line or "\r" in line:
-        found.append("the entry spans more than one line")
-    if line != line.strip() or not line.strip():
-        found.append("the entry has stray outer whitespace")
+        issues.append("the excuse spans more than one line")
+    if not line.strip() or line != line.strip():
+        issues.append("the excuse has stray outer whitespace")
     if "  " in line:
-        found.append("the entry contains a double space")
+        issues.append("the excuse contains a double space")
     if not line.endswith((".", "!", "?")):
-        found.append("the entry lacks closing punctuation")
-    if len(line) > CHARACTER_LIMIT:
-        found.append(f"the entry is {len(line)} chars, over {CHARACTER_LIMIT}")
+        issues.append("the excuse lacks closing punctuation")
+    if len(line) > MAX_CHARS:
+        issues.append(f"{len(line)} chars is over the {MAX_CHARS} gate")
     words = line.split()
     if len(words) < 5:
-        found.append("the entry has fewer than five words")
-    if any(a == b == c for a, b, c in zip(words, words[1:], words[2:])):
-        found.append("the entry repeats one word three times running")
-    for needle in REQUIRED:
-        if needle not in line:
-            found.append(f"the entry is missing {needle!r}")
-    if len(words) > 32:
-        found.append("the excuse runs past 32 words and loses its snap")
+        issues.append("the excuse is too short to land")
+    if len(words) > MAX_WORDS:
+        issues.append("the excuse runs long and loses its snap")
     if "sorry" not in line.lower():
-        found.append("an excuse for forgetting should open with an apology")
-    return found
+        issues.append("an excuse for forgetting should apologise")
+    if "brain" not in line or "sent" not in line:
+        issues.append("the false-memory twist is missing")
+    if any(a == b == c for a, b, c in zip(words, words[1:], words[2:])):
+        issues.append("one word repeats three times running")
+    return issues
 
 
 def publish(line):
-    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
-    OUTPUT_FILE.write_text(line, encoding="utf-8")
-    if OUTPUT_FILE.read_bytes() != SOURCE_FILE.read_bytes():
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    OUT_FILE.write_text(line, encoding="utf-8")
+    if OUT_FILE.read_bytes() != ENTRY.read_bytes():
         raise SystemExit("the published copy differs from entry.txt")
-    return OUTPUT_FILE
+    return OUT_FILE
 
 
 def main():
-    line = load_line()
-    problems = gate_problems(line)
-    if problems:
-        raise SystemExit("entry rejected: " + "; ".join(problems))
-    destination = publish(line)
-    print(f"forgetting line accepted: {len(line)} chars, {len(line.split())} words -> {destination}")
+    line = read_entry()
+    issues = problems_with(line)
+    if issues:
+        raise SystemExit("entry rejected: " + "; ".join(issues))
+    where = publish(line)
+    print(f"forgetting excuse accepted: {len(line)} chars, "
+          f"{len(line.split())} words -> {where}")
     return 0
 
 
